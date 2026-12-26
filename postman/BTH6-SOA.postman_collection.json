@@ -1,0 +1,833 @@
+{
+  "info": {
+    "name": "BTH6 SOA - Nguyen Huu Thien",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Start all five services and MySQL; run folder 01 in order. Creates demo data."
+  },
+  "variable": [
+    {
+      "key": "auth",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "product",
+      "value": "http://localhost:8081"
+    },
+    {
+      "key": "order",
+      "value": "http://localhost:8082"
+    },
+    {
+      "key": "report",
+      "value": "http://localhost:8083"
+    },
+    {
+      "key": "workflow",
+      "value": "http://localhost:8086"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "productId",
+      "value": ""
+    },
+    {
+      "key": "orderId",
+      "value": ""
+    },
+    {
+      "key": "reportId",
+      "value": ""
+    },
+    {
+      "key": "checkoutKey",
+      "value": ""
+    },
+    {
+      "key": "manualProductId",
+      "value": ""
+    },
+    {
+      "key": "manualOrderId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "01 - End-to-end",
+      "item": [
+        {
+          "name": "01 Login JWT",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{workflow}}/api/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"userName\":\"student\",\"password\":\"123456\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Login 200\",()=>pm.response.to.have.status(200)); pm.collectionVariables.set(\"token\",pm.response.json().token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Create isolated product",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{product}}/products",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Laptop TH6 {{$guid}}\",\"description\":\"E2E\",\"price\":18500000,\"quantity\":10}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Product created\",()=>pm.response.to.have.status(201)); pm.collectionVariables.set(\"productId\",pm.response.json().id); pm.collectionVariables.set(\"checkoutKey\",\"bth6-\"+pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 Set cost",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{report}}/costs/{{productId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"unitCost\":14000000}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Cost saved\",()=>pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 GET products",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{product}}/products"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Product is listed\",()=>pm.expect(pm.response.json().some(p=>String(p.id)===pm.collectionVariables.get(\"productId\")+\"\")).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 Checkout workflow",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{checkoutKey}}"
+              }
+            ],
+            "url": "{{workflow}}/api/checkouts",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"customerName\":\"Nguyen Van A\",\"customerEmail\":\"khach@example.com\",\"items\":[{\"productId\":{{productId}},\"quantity\":2}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Checkout successful\",()=>{pm.response.to.have.status(201);pm.expect(pm.response.json().status).to.eql(\"SUCCEEDED\");});const r=pm.response.json();pm.collectionVariables.set(\"orderId\",r.orderId);pm.collectionVariables.set(\"reportId\",r.reportId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 Check stock",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{product}}/products/{{productId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Stock is 8\",()=>pm.expect(pm.response.json().quantity).to.eql(8));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07 Check order and items",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{order}}/orders/{{orderId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Completed and quantity 2\",()=>{let r=pm.response.json();pm.expect(r.status).to.eql(\"COMPLETED\");pm.expect(r.items[0].quantity).to.eql(2);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "08 Product report detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{workflow}}/api/reports/products/{{productId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Product sold 2 and stock 8\",()=>{let r=pm.response.json();pm.expect(r.soldQuantity).to.eql(2);pm.expect(r.stockQuantity).to.eql(8);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "09 Order report detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{workflow}}/api/reports/orders/{{orderId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Revenue/cost/profit\",()=>{let r=pm.response.json();pm.expect(r.revenue).to.eql(37000000);pm.expect(r.cost).to.eql(28000000);pm.expect(r.profit).to.eql(9000000);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "10 Retry same checkout key",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{checkoutKey}}"
+              }
+            ],
+            "url": "{{workflow}}/api/checkouts",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"customerName\":\"Nguyen Van A\",\"customerEmail\":\"khach@example.com\",\"items\":[{\"productId\":{{productId}},\"quantity\":2}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Same order ID\",()=>pm.expect(String(pm.response.json().orderId)).to.eql(String(pm.collectionVariables.get(\"orderId\"))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "11 Verify no double decrement",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{product}}/products/{{productId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Stock still 8\",()=>pm.expect(pm.response.json().quantity).to.eql(8));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 - Manual tests",
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{workflow}}/api/health"
+          }
+        },
+        {
+          "name": "Auth validation",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{auth}}/auth"
+          }
+        },
+        {
+          "name": "List orders",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{order}}/orders"
+          }
+        },
+        {
+          "name": "Latest report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{report}}/reports/latest"
+          }
+        },
+        {
+          "name": "Product reports",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{report}}/reports/products"
+          }
+        },
+        {
+          "name": "Order reports",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{report}}/reports/orders"
+          }
+        },
+        {
+          "name": "Historical snapshot",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{report}}/reports/{{reportId}}"
+          }
+        },
+        {
+          "name": "Generate snapshot",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{report}}/reports/generate"
+          }
+        },
+        {
+          "name": "Checkout history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{workflow}}/api/checkouts"
+          }
+        },
+        {
+          "name": "Retry report only if REPORT_PENDING",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{workflow}}/api/checkouts/{{checkoutKey}}/retry-report"
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Exact exercise API sequence (fresh data)",
+      "item": [
+        {
+          "name": "01 Create product for manual workflow",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{product}}/products",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Manual TH6 {{$guid}}\",\"description\":\"E2E\",\"price\":18500000,\"quantity\":10}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Created\",()=>pm.response.to.have.status(201));pm.collectionVariables.set(\"manualProductId\",pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Choose product",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{product}}/products"
+          }
+        },
+        {
+          "name": "03 Create draft",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{order}}/orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"customer_name\":\"Nguyen Van A\",\"customer_email\":\"khach@example.com\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Draft\",()=>pm.response.to.have.status(201));pm.collectionVariables.set(\"manualOrderId\",pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 Add items",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{order}}/order_items",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"order_id\":{{manualOrderId}},\"items\":[{\"product_id\":{{manualProductId}},\"quantity\":2,\"unit_price\":18500000}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Total\",()=>pm.expect(pm.response.json().totalAmount).to.eql(37000000));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 Decrement inventory",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{product}}/products/{{manualProductId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Manual TH6\",\"description\":\"E2E\",\"price\":18500000,\"quantity\":8}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Inventory 8\",()=>pm.expect(pm.response.json().quantity).to.eql(8));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 Confirm",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{order}}/orders/{{manualOrderId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\":\"confirmed\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Confirmed\",()=>pm.expect(pm.response.json().status).to.eql(\"CONFIRMED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07 Complete",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{order}}/orders/{{manualOrderId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\":\"completed\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Completed\",()=>pm.expect(pm.response.json().status).to.eql(\"COMPLETED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "08 Set cost",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{report}}/costs/{{manualProductId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"unitCost\":14000000}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Cost\",()=>pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "09 Create order report",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{report}}/reports/orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"order_id\":{{manualOrderId}},\"items\":[{\"product_id\":{{manualProductId}},\"total_sold\":2,\"revenue\":37000000,\"cost\":28000000}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Order report generated\",()=>pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "10 Create product report",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{report}}/reports/products",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"order_id\":{{manualOrderId}},\"items\":[{\"product_id\":{{manualProductId}},\"total_sold\":2,\"revenue\":37000000,\"cost\":28000000}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Product report generated\",()=>pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "11 GET order reports",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{report}}/reports/orders"
+          }
+        },
+        {
+          "name": "12 GET order report by id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{report}}/reports/orders/{{manualOrderId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Profit 9m\",()=>pm.expect(pm.response.json().profit).to.eql(9000000));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "13 GET product reports",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{report}}/reports/products"
+          }
+        },
+        {
+          "name": "14 GET product report by id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{report}}/reports/products/{{manualProductId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Stock and sold\",()=>{let r=pm.response.json();pm.expect(r.stockQuantity).to.eql(8);pm.expect(r.soldQuantity).to.eql(2);});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
